@@ -13,6 +13,7 @@ import { LiveModule } from '../live/live.module';
 import { ChatModule } from '../chat/chat.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PaymentsModule } from '../payments/payments.module';
+import { VideoModule } from '../video/video.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { PaymentsModule } from '../payments/payments.module';
     // Seats are sold through the payments module; the dependency runs only
     // this way, and fulfilment comes back via FulfilmentRegistry.
     PaymentsModule,
+    VideoModule, // picks the video service each class room runs on
   ],
   controllers: [ClassesController],
   providers: [

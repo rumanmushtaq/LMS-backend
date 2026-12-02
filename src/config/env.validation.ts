@@ -155,6 +155,77 @@ export class EnvironmentVariables {
   @IsOptional()
   TURN_CREDENTIAL?: string;
 
+  // Hosted video services for the class room (src/video). Each is optional:
+  // a service is only picked once all its keys are set. The picker keeps each
+  // one under VIDEO_SAFETY_PERCENT (default 80) of its free monthly minutes.
+  @IsString()
+  @IsOptional()
+  VIDEO_SAFETY_PERCENT?: string;
+
+  @IsString()
+  @IsOptional()
+  LIVEKIT_CLOUD_URL?: string;
+
+  @IsString()
+  @IsOptional()
+  LIVEKIT_CLOUD_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  LIVEKIT_CLOUD_API_SECRET?: string;
+
+  @IsString()
+  @IsOptional()
+  LIVEKIT_SELF_URL?: string;
+
+  @IsString()
+  @IsOptional()
+  LIVEKIT_SELF_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  LIVEKIT_SELF_API_SECRET?: string;
+
+  @IsString()
+  @IsOptional()
+  STREAM_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  STREAM_API_SECRET?: string;
+
+  @IsString()
+  @IsOptional()
+  HMS_ACCESS_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  HMS_APP_SECRET?: string;
+
+  @IsString()
+  @IsOptional()
+  HMS_TEMPLATE_ID?: string;
+
+  @IsString()
+  @IsOptional()
+  HMS_ROLE_TUTOR?: string;
+
+  @IsString()
+  @IsOptional()
+  HMS_ROLE_STUDENT?: string;
+
+  @IsString()
+  @IsOptional()
+  AGORA_APP_ID?: string;
+
+  @IsString()
+  @IsOptional()
+  AGORA_APP_CERTIFICATE?: string;
+
+  @IsString()
+  @IsOptional()
+  DAILY_API_KEY?: string;
+
   // YouTube Live — optional so the app still boots without it; live-class
   // endpoints fail clearly at call time if credentials are missing.
   @IsString()

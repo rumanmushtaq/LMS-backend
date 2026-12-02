@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
@@ -17,6 +18,7 @@ import {
   ROOM_OPENS_BEFORE_START_MS,
   ROOM_STAYS_OPEN_AFTER_END_MS,
 } from '../classes.constants';
+import { VideoJoin, VideoService } from '../../video/video.service';
 
 export type RoomRole = 'tutor' | 'student';
 
@@ -52,6 +54,8 @@ export class ClassRoomService {
     @InjectModel(ClassSession.name)
     private readonly classSessionModel: Model<ClassSessionDocument>,
     private readonly config: ConfigService,
+    // Optional so the room still works browser-to-browser without it.
+    @Optional() private readonly video?: VideoService,
   ) {}
 
   /**
@@ -144,7 +148,72 @@ export class ClassRoomService {
       })),
       maxParticipants: ROOM_MAX_PARTICIPANTS,
       iceServers: this.iceServers(),
+      video: await this.videoFor(classSession, userId, role),
     };
+  }
+
+  /**
+   * Which video service this class runs on and how to join it. Without the
+   * video module (tests), every room is browser to browser.
+   */
+  private async videoFor(
+    classSession: ClassSessionDocument,
+    userId: string,
+    role: RoomRole,
+  ): Promise<VideoJoin> {
+    if (!this.video) return { provider: 'p2p' };
+    const me =
+      role === 'tutor'
+        ? classSession.tutorId
+        : (classSession.students ?? []).find((s: any) => idOf(s) === userId);
+    return this.video.joinInfo(classSession, {
+      id: userId,
+      name: nameOf(me),
+      isTutor: role === 'tutor',
+    });
+  }
+
+  /**
+   * A once-a-minute ping from a room on a hosted video service. It keeps the
+   * attendance record (the tutor's first ping starts the class, as a join
+   * does in the browser-to-browser room) and counts the minutes against the
+   * service's free allowance. Returns the class's current service, so a
+   * room that was moved to another service reloads.
+   */
+  async presence(classId: string, userId: string, now = new Date()) {
+    const classSession = await this.load(classId);
+    const role = ClassRoomService.roleFor(classSession, userId, now);
+    if (this.video) {
+      const { opened } = await this.video.ping(classSession, userId, role, now);
+      if (opened && role === 'tutor') {
+        await this.classSessionModel.updateOne(
+          { _id: classSession._id, status: ClassStatus.SCHEDULED },
+          { $set: { status: ClassStatus.ONGOING, roomStartedAt: now } },
+        );
+      }
+    }
+    return { provider: classSession.video?.provider ?? null };
+  }
+
+  /** Leaving a room on a hosted video service. */
+  async leaveHosted(classId: string, userId: string, now = new Date()) {
+    if (!Types.ObjectId.isValid(classId)) throw new NotFoundException('Class not found');
+    await this.video?.leave(classId, userId, now);
+  }
+
+  /**
+   * Tutor-only: the video is not working, move the class to the next
+   * service. Everyone's room picks the change up on its next ping.
+   */
+  async switchVideo(classId: string, userId: string, now = new Date()) {
+    const classSession = await this.load(classId);
+    const role = ClassRoomService.roleFor(classSession, userId, now);
+    if (role !== 'tutor') {
+      throw new ForbiddenException('Only the tutor can switch the video service');
+    }
+    if (!this.video) throw new BadRequestException('Only one video service is available');
+    const provider = await this.video.moveToNext(classSession, now);
+    return { provider };
   }
 
   /**

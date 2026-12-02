@@ -83,9 +83,47 @@ export class RoomAttendance {
 
   @Prop({ type: Date, default: null })
   leftAt: Date | null;
+
+  /** Last presence ping from a hosted-video room (counts its minutes). */
+  @Prop({ type: Date, default: null })
+  lastSeenAt: Date | null;
 }
 
 export const RoomAttendanceSchema = SchemaFactory.createForClass(RoomAttendance);
+
+/**
+ * Which video service this class runs on. Picked when the room first opens
+ * and kept for the whole class; `reservedMinutes` holds that much of the
+ * service's free allowance until the class is settled.
+ */
+@Schema({ _id: false })
+export class ClassVideo {
+  @Prop({ type: String, default: null })
+  provider: string | null;
+
+  @Prop({ type: Date, default: null })
+  assignedAt: Date | null;
+
+  @Prop({ type: Number, default: 0 })
+  reservedMinutes: number;
+
+  /** Tutor + enrolled students when picked; counts toward at-once caps. */
+  @Prop({ type: Number, default: 0 })
+  people: number;
+
+  /** The service's own room id, where it needs one created (Daily, 100ms). */
+  @Prop({ type: String, default: null })
+  roomRef: string | null;
+
+  /** Services that failed for this class; the picker skips them. */
+  @Prop({ type: [String], default: [] })
+  failed: string[];
+
+  @Prop({ type: Date, default: null })
+  settledAt: Date | null;
+}
+
+export const ClassVideoSchema = SchemaFactory.createForClass(ClassVideo);
 
 export type ClassSessionDocument = HydratedDocument<ClassSession>;
 
@@ -228,6 +266,10 @@ export class ClassSession extends Document {
   @ApiProperty({ description: 'When the tutor ended the class in the room' })
   @Prop({ type: Date, default: null })
   roomEndedAt: Date | null;
+
+  @ApiProperty({ description: 'Video service this class room runs on' })
+  @Prop({ type: ClassVideoSchema, default: () => ({}) })
+  video: ClassVideo;
 }
 
 export const ClassSessionSchema = SchemaFactory.createForClass(ClassSession);

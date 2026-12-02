@@ -316,4 +316,23 @@ export class ClassesController {
   getRoom(@Req() req: any, @Param('id') id: string) {
     return this.classRoom.getRoomInfo(id, req.user._id.toString());
   }
+
+  @Post(':id/room/presence')
+  @ApiOperation({ summary: 'Once-a-minute ping from a hosted video room (counts minutes)' })
+  roomPresence(@Req() req: any, @Param('id') id: string) {
+    return this.classRoom.presence(id, req.user._id.toString());
+  }
+
+  @Post(':id/room/leave')
+  @ApiOperation({ summary: 'Leave a hosted video room' })
+  async roomLeave(@Req() req: any, @Param('id') id: string) {
+    await this.classRoom.leaveHosted(id, req.user._id.toString());
+    return { ok: true };
+  }
+
+  @Post(':id/room/switch')
+  @ApiOperation({ summary: 'Tutor: video not working, move the class to the next service' })
+  roomSwitch(@Req() req: any, @Param('id') id: string) {
+    return this.classRoom.switchVideo(id, req.user._id.toString());
+  }
 }
