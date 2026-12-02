@@ -140,6 +140,21 @@ export class EnvironmentVariables {
   @IsOptional()
   TEACHER_STREAM_PROVIDER?: string;
 
+  // TURN relay for the two-way class room (e.g. Metered's free Open Relay).
+  // Optional: without it, people on strict networks cannot connect, everyone
+  // else still can. TURN_URLS is comma-separated.
+  @IsString()
+  @IsOptional()
+  TURN_URLS?: string;
+
+  @IsString()
+  @IsOptional()
+  TURN_USERNAME?: string;
+
+  @IsString()
+  @IsOptional()
+  TURN_CREDENTIAL?: string;
+
   // YouTube Live — optional so the app still boots without it; live-class
   // endpoints fail clearly at call time if credentials are missing.
   @IsString()

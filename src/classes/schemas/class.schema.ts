@@ -69,6 +69,24 @@ export class LiveSession {
 
 export const LiveSessionSchema = SchemaFactory.createForClass(LiveSession);
 
+/** One visit to the two-way class room: a join, and the leave that closed it. */
+@Schema({ _id: false })
+export class RoomAttendance {
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  user: Types.ObjectId;
+
+  @Prop({ type: String, enum: ['tutor', 'student'], required: true })
+  role: 'tutor' | 'student';
+
+  @Prop({ type: Date, required: true })
+  joinedAt: Date;
+
+  @Prop({ type: Date, default: null })
+  leftAt: Date | null;
+}
+
+export const RoomAttendanceSchema = SchemaFactory.createForClass(RoomAttendance);
+
 export type ClassSessionDocument = HydratedDocument<ClassSession>;
 
 @Schema({ timestamps: true })
@@ -194,6 +212,22 @@ export class ClassSession extends Document {
   @ApiProperty({ description: 'Vimeo live-broadcast metadata for this class' })
   @Prop({ type: LiveSessionSchema, default: () => ({}) })
   liveSession: LiveSession;
+
+  // ── Two-way class room ──────────────────────────────────────────────────
+  // Video in the room goes browser to browser; the server only relays the
+  // connection messages. What it does keep is who came and for how long —
+  // the record a future payout or no-show dispute is settled from.
+  @ApiProperty({ description: 'Who joined the two-way class room, and when' })
+  @Prop({ type: [RoomAttendanceSchema], default: [] })
+  roomAttendance: RoomAttendance[];
+
+  @ApiProperty({ description: 'When the tutor first entered the class room' })
+  @Prop({ type: Date, default: null })
+  roomStartedAt: Date | null;
+
+  @ApiProperty({ description: 'When the tutor ended the class in the room' })
+  @Prop({ type: Date, default: null })
+  roomEndedAt: Date | null;
 }
 
 export const ClassSessionSchema = SchemaFactory.createForClass(ClassSession);

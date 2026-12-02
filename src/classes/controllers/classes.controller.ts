@@ -27,6 +27,7 @@ import {
   PurchaseSeatDto,
 } from '../dto/group-class.dto';
 import { GroupClassCheckoutService } from '../services/group-class-checkout.service';
+import { ClassRoomService } from '../services/class-room.service';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -41,6 +42,7 @@ export class ClassesController {
     private readonly classesService: ClassesService,
     private readonly groupClasses: GroupClassService,
     private readonly groupCheckout: GroupClassCheckoutService,
+    private readonly classRoom: ClassRoomService,
   ) {}
 
   // ─── Tutor / Admin: direct class creation ────────────────────────────────────
@@ -303,5 +305,15 @@ export class ClassesController {
       req.user._id.toString(),
       req.user.role,
     );
+  }
+
+  // ─── Two-way class room: video browser to browser ────────────────────────────
+
+  @Get(':id/room')
+  @ApiOperation({
+    summary: 'Class room details + STUN/TURN servers (tutor or enrolled student)',
+  })
+  getRoom(@Req() req: any, @Param('id') id: string) {
+    return this.classRoom.getRoomInfo(id, req.user._id.toString());
   }
 }
