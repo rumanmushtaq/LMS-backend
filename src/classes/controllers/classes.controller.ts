@@ -330,6 +330,13 @@ export class ClassesController {
     return { ok: true };
   }
 
+  @Post(':id/room/end')
+  @ApiOperation({ summary: 'Tutor: end the class (rooms on hosted video services)' })
+  async roomEnd(@Req() req: any, @Param('id') id: string) {
+    await this.classRoom.endClass(id, req.user._id.toString());
+    return { ok: true };
+  }
+
   @Post(':id/room/switch')
   @ApiOperation({ summary: 'Tutor: video not working, move the class to the next service' })
   roomSwitch(@Req() req: any, @Param('id') id: string) {

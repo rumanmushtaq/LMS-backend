@@ -168,9 +168,12 @@ export class ClassSession extends Document {
   @Prop({ type: Number, default: 0, min: 0 })
   price: number;
 
+  // No default: the unique index below is sparse, which skips a missing
+  // field but not a null one, so a stored null made every private class
+  // after the first fail to save with a duplicate-key error.
   @ApiProperty({ description: 'Random token in the shareable invite link' })
-  @Prop({ type: String, default: null })
-  inviteToken: string | null;
+  @Prop({ type: String })
+  inviteToken?: string | null;
 
   /**
    * Students who left (or were removed). Leaving frees the seat for someone

@@ -25,6 +25,13 @@ export type VideoProviderKey = (typeof VIDEO_PROVIDERS)[number];
  */
 export const BROADCAST = 'broadcast' as const;
 
+/**
+ * Biggest two-way class (tutor + 15 students). Beyond it the tutor talks to
+ * a wall of thumbnails and the minutes run out fast; the broadcast + Q&A
+ * serves big classes better and costs nothing.
+ */
+export const ROOM_PEOPLE_CAP = 16;
+
 export interface VideoProviderDefaults {
   label: string;
   /** Free participant-minutes per calendar month; null = no limit. */
@@ -54,7 +61,7 @@ export const PROVIDER_DEFAULTS: Record<VideoProviderKey, VideoProviderDefaults> 
   livekit_cloud: {
     label: 'LiveKit Cloud',
     monthlyLimitMinutes: 5_000,
-    maxParticipants: 100,
+    maxParticipants: ROOM_PEOPLE_CAP,
     maxConcurrentParticipants: 100,
   },
   // $100 of free usage a month. The pricing page does not say clearly how
@@ -62,25 +69,25 @@ export const PROVIDER_DEFAULTS: Record<VideoProviderKey, VideoProviderDefaults> 
   stream: {
     label: 'Stream',
     monthlyLimitMinutes: 100_000,
-    maxParticipants: 100,
+    maxParticipants: ROOM_PEOPLE_CAP,
     maxConcurrentParticipants: null,
   },
   hms: {
     label: '100ms',
     monthlyLimitMinutes: 10_000,
-    maxParticipants: 100,
+    maxParticipants: ROOM_PEOPLE_CAP,
     maxConcurrentParticipants: null,
   },
   agora: {
     label: 'Agora',
     monthlyLimitMinutes: 10_000,
-    maxParticipants: 50,
+    maxParticipants: ROOM_PEOPLE_CAP,
     maxConcurrentParticipants: null,
   },
   daily: {
     label: 'Daily',
     monthlyLimitMinutes: 10_000,
-    maxParticipants: 50,
+    maxParticipants: ROOM_PEOPLE_CAP,
     maxConcurrentParticipants: null,
   },
   // Our own server: no bill, but a 2-core VPS carries about 20–30
@@ -88,7 +95,7 @@ export const PROVIDER_DEFAULTS: Record<VideoProviderKey, VideoProviderDefaults> 
   livekit_self: {
     label: 'LiveKit (own server)',
     monthlyLimitMinutes: null,
-    maxParticipants: 15,
+    maxParticipants: ROOM_PEOPLE_CAP,
     maxConcurrentParticipants: 60,
   },
   // The tutor's own Google Meet link: always free, but it opens outside the
@@ -96,7 +103,7 @@ export const PROVIDER_DEFAULTS: Record<VideoProviderKey, VideoProviderDefaults> 
   meet: {
     label: 'Google Meet link',
     monthlyLimitMinutes: null,
-    maxParticipants: 100,
+    maxParticipants: ROOM_PEOPLE_CAP,
     maxConcurrentParticipants: null,
   },
 };
