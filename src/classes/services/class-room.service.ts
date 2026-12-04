@@ -5,6 +5,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { createHmac } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -21,6 +22,9 @@ import {
 import { VideoJoin, VideoService } from '../../video/video.service';
 
 export type RoomRole = 'tutor' | 'student';
+
+/** A relay password lasts the longest class with its grace periods. */
+const TURN_DEFAULT_TTL_SECONDS = 6 * 60 * 60;
 
 /** Public STUN server: tells each browser its public address. Free. */
 const DEFAULT_STUN_URLS = [
@@ -147,7 +151,7 @@ export class ClassRoomService {
         name: nameOf(s),
       })),
       maxParticipants: ROOM_MAX_PARTICIPANTS,
-      iceServers: this.iceServers(),
+      iceServers: this.iceServers(userId, now),
       video: await this.videoFor(classSession, userId, role),
     };
   }
@@ -217,16 +221,29 @@ export class ClassRoomService {
   }
 
   /**
-   * STUN always; TURN when configured. TURN relays the video for the few
-   * networks that block a direct connection (some mobile carriers, offices).
+   * STUN always; TURN when configured. TURN relays the video when two
+   * browsers cannot reach each other directly — common on mobile data and
+   * office networks — so without it one or both sides see no video.
+   *
+   * With TURN_SECRET (coturn's `use-auth-secret`), each person gets a
+   * password that expires after TURN_TTL_SECONDS: nothing long-lived ever
+   * reaches a browser. TURN_USERNAME/TURN_CREDENTIAL is the static fallback.
    */
-  iceServers(): IceServer[] {
+  iceServers(userId = 'guest', now = new Date()): IceServer[] {
     const servers: IceServer[] = [{ urls: DEFAULT_STUN_URLS }];
     const turnUrls = (this.config.get<string>('TURN_URLS') ?? '')
       .split(',')
       .map((u) => u.trim())
       .filter(Boolean);
-    if (turnUrls.length > 0) {
+    if (turnUrls.length === 0) return servers;
+
+    const secret = this.config.get<string>('TURN_SECRET')?.trim();
+    if (secret) {
+      const ttl = Number(this.config.get<string>('TURN_TTL_SECONDS')) || TURN_DEFAULT_TTL_SECONDS;
+      const username = `${Math.floor(now.getTime() / 1000) + ttl}:${userId}`;
+      const credential = createHmac('sha1', secret).update(username).digest('base64');
+      servers.push({ urls: turnUrls, username, credential });
+    } else {
       servers.push({
         urls: turnUrls,
         username: this.config.get<string>('TURN_USERNAME') ?? undefined,

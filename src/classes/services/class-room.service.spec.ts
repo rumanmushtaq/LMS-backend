@@ -1,3 +1,4 @@
+import { createHmac } from 'crypto';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose, { Model, Types } from 'mongoose';
 import {
@@ -164,6 +165,23 @@ describe('getRoomInfo', () => {
       username: 'u',
       credential: 'c',
     });
+  });
+
+  it('hands each person a short-lived TURN password when TURN_SECRET is set', async () => {
+    env.TURN_URLS = 'turn:72.62.162.217:3478';
+    env.TURN_SECRET = 'shared-secret';
+    const id = await makeClass(START);
+    const now = at(0);
+    const info = await service.getRoomInfo(id, STUDENT, now);
+
+    const turn = info.iceServers[1];
+    const expires = Math.floor(now.getTime() / 1000) + 6 * 60 * 60;
+    expect(turn.username).toBe(`${expires}:${STUDENT}`);
+    // coturn checks base64(HMAC-SHA1(secret, username)).
+    expect(turn.credential).toBe(
+      createHmac('sha1', 'shared-secret').update(turn.username!).digest('base64'),
+    );
+    delete env.TURN_SECRET;
   });
 
   it('404s on a malformed or unknown id instead of a cast error', async () => {

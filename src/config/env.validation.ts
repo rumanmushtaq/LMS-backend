@@ -155,6 +155,16 @@ export class EnvironmentVariables {
   @IsOptional()
   TURN_CREDENTIAL?: string;
 
+  // coturn `use-auth-secret`: the backend hands out short-lived passwords
+  // signed with this secret instead of one static password.
+  @IsString()
+  @IsOptional()
+  TURN_SECRET?: string;
+
+  @IsString()
+  @IsOptional()
+  TURN_TTL_SECONDS?: string;
+
   // Hosted video services for the class room (src/video). Each is optional:
   // a service is only picked once all its keys are set. The picker keeps each
   // one under VIDEO_SAFETY_PERCENT (default 80) of its free monthly minutes.
