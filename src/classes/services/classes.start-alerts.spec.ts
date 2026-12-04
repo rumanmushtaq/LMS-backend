@@ -167,7 +167,33 @@ describe('sweepStartingClasses — notification content', () => {
     const payload = notify.mock.calls[0][0].actionPayload;
     expect(payload.kind).toBe('class_starting');
     expect(payload.classId).toBe(CLASS_ID);
-    expect(payload.joinUrl).toBe(`/student/classes/${CLASS_ID}/live`);
+  });
+
+  it('sends a big group class to the broadcast page', async () => {
+    const { service, notify } = buildService({
+      starting: [startingClass({ visibility: 'group', maxStudents: 40 })],
+    });
+
+    await service.sweepStartingClasses();
+
+    expect(notify.mock.calls[0][0].actionPayload.joinUrl).toBe(
+      `/student/classes/${CLASS_ID}/live`,
+    );
+  });
+
+  it.each([
+    ['a 1-to-1 class', { visibility: 'private', maxStudents: 1 }],
+    ['a group of 15', { visibility: 'group', maxStudents: 15 }],
+  ])('sends %s to the two-way class room', async (_, fields) => {
+    const { service, notify } = buildService({
+      starting: [startingClass(fields)],
+    });
+
+    await service.sweepStartingClasses();
+
+    expect(notify.mock.calls[0][0].actionPayload.joinUrl).toBe(
+      `/classes/${CLASS_ID}/room`,
+    );
   });
 
   it('pushes live over the existing newNotification channel', async () => {
