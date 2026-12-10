@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { Logger, Optional } from '@nestjs/common';
 import {
   ConnectedSocket,
   MessageBody,
@@ -10,23 +10,34 @@ import {
 import { Server, Socket } from 'socket.io';
 import { ClassRoomService, RoomRole } from './services/class-room.service';
 import { ROOM_MAX_PARTICIPANTS } from './classes.constants';
+import { ClassTvService } from './services/class-tv.service';
+
+/** A paired TV ("Watch on TV") is a receive-only peer. */
+type PeerRole = RoomRole | 'tv';
 
 interface RoomPeer {
   socketId: string;
   userId: string;
   name: string;
-  role: RoomRole;
+  role: PeerRole;
 }
 
 interface JoinedRoom {
   classId: string;
-  role: RoomRole;
+  role: PeerRole;
   name: string;
 }
 
 type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const roomName = (classId: string) => `classroom_${classId}`;
+
+const peerOf = (s: { id: string; data: any }): RoomPeer => ({
+  socketId: s.id,
+  userId: s.data.userId ?? `tv-${s.data.tv?.pairingId}`,
+  name: s.data.classRoom?.name ?? 'Participant',
+  role: s.data.classRoom?.role ?? 'student',
+});
 
 const errorMessage = (e: any) =>
   e?.response?.message ?? e?.message ?? 'Something went wrong';
@@ -50,7 +61,21 @@ export class ClassRoomGateway implements OnGatewayDisconnect {
 
   private readonly logger = new Logger(ClassRoomGateway.name);
 
-  constructor(private readonly rooms: ClassRoomService) {}
+  constructor(
+    private readonly rooms: ClassRoomService,
+    @Optional() private readonly tv?: ClassTvService,
+  ) {
+    // A TV whose person disconnected it, left, or whose class ended is sent
+    // out at once rather than at its next ping.
+    tv?.onEnded(async ({ pairingId, classId, reason }) => {
+      if (!this.server) return;
+      for (const s of await this.server.in(roomName(classId)).fetchSockets()) {
+        if (s.data.tv?.pairingId !== pairingId) continue;
+        s.emit('classRoom:tv-ended', { reason, message: tv.endedMessage(reason) });
+        await this.leaveSocket(s as unknown as Socket);
+      }
+    });
+  }
 
   @SubscribeMessage('classRoom:join')
   async join(
@@ -59,6 +84,7 @@ export class ClassRoomGateway implements OnGatewayDisconnect {
   ): Promise<Ack<{ selfId: string; peers: RoomPeer[] }>> {
     const userId: string | undefined = client.data.userId;
     const classId = String(body?.classId ?? '');
+    if (client.data.tv) return this.joinTv(client, classId);
     if (!userId) return { ok: false, error: 'Unauthorized' };
 
     try {
@@ -92,7 +118,8 @@ export class ClassRoomGateway implements OnGatewayDisconnect {
       }
       present = present.filter((s) => s.data.userId !== userId);
 
-      if (present.length >= ROOM_MAX_PARTICIPANTS) {
+      // TVs never take a person's place.
+      if (present.filter((s) => !s.data.tv).length >= ROOM_MAX_PARTICIPANTS) {
         return { ok: false, error: 'The class room is full' };
       }
 
@@ -106,13 +133,47 @@ export class ClassRoomGateway implements OnGatewayDisconnect {
       return {
         ok: true,
         selfId: client.id,
-        peers: present.map((s) => ({
-          socketId: s.id,
-          userId: s.data.userId,
-          name: s.data.classRoom?.name ?? 'Participant',
-          role: s.data.classRoom?.role ?? 'student',
-        })),
+        peers: present.map(peerOf),
       };
+    } catch (e) {
+      return { ok: false, error: errorMessage(e) };
+    }
+  }
+
+  /**
+   * A paired TV joins to receive only: it sends no video or sound, is not
+   * in the attendance, and leaves when its person does.
+   */
+  private async joinTv(
+    client: Socket,
+    classId: string,
+  ): Promise<Ack<{ selfId: string; peers: RoomPeer[] }>> {
+    const { pairingId, classId: tvClassId } = client.data.tv as { pairingId: string; classId: string };
+    if (!this.tv || tvClassId !== classId) {
+      return { ok: false, error: 'This TV is not connected to this class' };
+    }
+    try {
+      const checked = await this.tv.check(pairingId);
+      if (!checked.ok) return { ok: false, error: this.tv.endedMessage(checked.reason) };
+
+      await this.leave(client);
+      const room = roomName(classId);
+      const present = await this.server.in(room).fetchSockets();
+      // Every person sends one more copy of their video to a TV, so a TV
+      // takes a place when the room has one free.
+      if (present.length >= ROOM_MAX_PARTICIPANTS) {
+        return {
+          ok: false,
+          error: 'The class room is full, so the TV cannot join. Use screen mirroring from your phone instead.',
+        };
+      }
+
+      const name = `${this.tv.ownerName(checked.classSession, checked.pairing)} (TV)`;
+      client.join(room);
+      client.data.classRoom = { classId, role: 'tv', name } satisfies JoinedRoom;
+      const self: RoomPeer = { socketId: client.id, userId: `tv-${pairingId}`, name, role: 'tv' };
+      client.to(room).emit('classRoom:peer-joined', self);
+      return { ok: true, selfId: client.id, peers: present.map(peerOf) };
     } catch (e) {
       return { ok: false, error: errorMessage(e) };
     }
@@ -142,7 +203,7 @@ export class ClassRoomGateway implements OnGatewayDisconnect {
     @MessageBody() body: { audio?: boolean; video?: boolean; screen?: boolean },
   ) {
     const joined: JoinedRoom | undefined = client.data.classRoom;
-    if (!joined) return;
+    if (!joined || joined.role === 'tv') return;
     client.to(roomName(joined.classId)).emit('classRoom:media', {
       socketId: client.id,
       audio: Boolean(body?.audio),
@@ -153,7 +214,15 @@ export class ClassRoomGateway implements OnGatewayDisconnect {
 
   @SubscribeMessage('classRoom:leave')
   async onLeave(@ConnectedSocket() client: Socket): Promise<Ack> {
+    const joined: JoinedRoom | undefined = client.data.classRoom;
     await this.leave(client);
+    // Leaving on purpose takes the person's TV out too. A dropped
+    // connection does not: the TV waits a little for them to come back.
+    if (joined && joined.role !== 'tv' && client.data.userId) {
+      await this.tv
+        ?.disconnect(joined.classId, client.data.userId, 'owner-left')
+        .catch((e) => this.logger.warn(`Could not end the TV: ${errorMessage(e)}`));
+    }
     return { ok: true };
   }
 
@@ -161,7 +230,7 @@ export class ClassRoomGateway implements OnGatewayDisconnect {
   @SubscribeMessage('classRoom:end')
   async end(@ConnectedSocket() client: Socket): Promise<Ack> {
     const joined: JoinedRoom | undefined = client.data.classRoom;
-    if (!joined) return { ok: false, error: 'You are not in a class room' };
+    if (!joined || joined.role === 'tv') return { ok: false, error: 'You are not in a class room' };
 
     try {
       await this.rooms.endClass(joined.classId, client.data.userId);
@@ -195,6 +264,7 @@ export class ClassRoomGateway implements OnGatewayDisconnect {
     socket.data.classRoom = undefined;
     socket.leave(room);
     this.server.to(room).emit('classRoom:peer-left', { socketId: socket.id });
+    if (joined.role === 'tv') return; // a TV is not in the attendance
 
     try {
       await this.rooms.recordLeave(joined.classId, socket.data.userId);
