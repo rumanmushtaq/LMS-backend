@@ -7,6 +7,8 @@ import { GroupClassCheckoutService } from './services/group-class-checkout.servi
 import { GroupClassFulfilment } from './services/group-class.fulfilment';
 import { ClassRoomService } from './services/class-room.service';
 import { ClassRoomGateway } from './class-room.gateway';
+import { ClassBoardService } from './services/class-board.service';
+import { ClassBoardGateway } from './class-board.gateway';
 import { ClassSession, ClassSessionSchema } from './schemas/class.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { LiveModule } from '../live/live.module';
@@ -38,6 +40,8 @@ import { VideoModule } from '../video/video.module';
     GroupClassFulfilment,
     ClassRoomService,
     ClassRoomGateway,
+    ClassBoardService,
+    ClassBoardGateway,
   ],
   exports: [ClassesService, GroupClassService],
 })
