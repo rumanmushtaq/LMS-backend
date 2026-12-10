@@ -28,6 +28,7 @@ import {
 } from '../dto/group-class.dto';
 import { GroupClassCheckoutService } from '../services/group-class-checkout.service';
 import { ClassRoomService } from '../services/class-room.service';
+import { ClassBoardService } from '../services/class-board.service';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -43,6 +44,7 @@ export class ClassesController {
     private readonly groupClasses: GroupClassService,
     private readonly groupCheckout: GroupClassCheckoutService,
     private readonly classRoom: ClassRoomService,
+    private readonly classBoard: ClassBoardService,
   ) {}
 
   // ─── Tutor / Admin: direct class creation ────────────────────────────────────
@@ -334,6 +336,7 @@ export class ClassesController {
   @ApiOperation({ summary: 'Tutor: end the class (rooms on hosted video services)' })
   async roomEnd(@Req() req: any, @Param('id') id: string) {
     await this.classRoom.endClass(id, req.user._id.toString());
+    await this.classBoard.close(id);
     return { ok: true };
   }
 
@@ -341,5 +344,20 @@ export class ClassesController {
   @ApiOperation({ summary: 'Tutor: video not working, move the class to the next service' })
   roomSwitch(@Req() req: any, @Param('id') id: string) {
     return this.classRoom.switchVideo(id, req.user._id.toString());
+  }
+
+  // ─── Whiteboard ──────────────────────────────────────────────────────────────
+
+  @Get(':id/board')
+  @ApiOperation({
+    summary:
+      'The class whiteboard, read-only (tutor, enrolled students, admin; also after the class)',
+  })
+  getBoard(@Req() req: any, @Param('id') id: string) {
+    return this.classBoard.read(
+      id,
+      req.user._id.toString(),
+      req.user.role === UserRole.ADMIN,
+    );
   }
 }

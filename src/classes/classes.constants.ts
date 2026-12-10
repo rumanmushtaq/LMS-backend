@@ -40,3 +40,22 @@ export const ROOM_STAYS_OPEN_AFTER_END_MS = 30 * 60 * 1000;
  * person; beyond five, a home connection cannot upload that many copies.
  */
 export const ROOM_MAX_PARTICIPANTS = 5;
+
+/**
+ * The class whiteboard is saved to the database at most this often while
+ * people draw; between saves it lives in memory, so a pen stroke costs no
+ * database write.
+ */
+export const BOARD_SAVE_EVERY_MS = 2 * 1000;
+
+/**
+ * Largest drawing one class can hold, measured as saved text. Well under
+ * MongoDB's 16 MB document limit, and far more than a lesson's sketches.
+ */
+export const BOARD_MAX_BYTES = 3 * 1024 * 1024;
+
+/** Largest single shape (a long freehand stroke is a few tens of KB). */
+export const BOARD_MAX_ELEMENT_BYTES = 256 * 1024;
+
+/** Most shapes one board update may carry (a big paste or select-all move). */
+export const BOARD_MAX_ELEMENTS_PER_UPDATE = 1000;
