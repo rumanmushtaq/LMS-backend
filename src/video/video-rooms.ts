@@ -70,7 +70,11 @@ export async function dailyMeetingToken(
         room_name: roomName,
         user_id: user.id,
         user_name: user.name,
-        is_owner: user.isTutor,
+        is_owner: user.isTutor && !user.viewOnly,
+        // A TV only receives, and is not listed among the people.
+        ...(user.viewOnly
+          ? { start_video_off: true, start_audio_off: true, permissions: { canSend: false, hasPresence: false } }
+          : {}),
         exp: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS,
       },
     }),

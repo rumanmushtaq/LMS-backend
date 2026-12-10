@@ -52,8 +52,21 @@ const nameOf = (user: any): string =>
  * media stream. It decides who may enter and when, hands browsers the
  * STUN/TURN servers they connect through, and keeps the attendance record.
  */
+/** Told when someone leaves a room on purpose, and when a class ends. */
+export interface RoomListener {
+  left?: (classId: string, userId: string, now: Date) => Promise<void>;
+  ended?: (classId: string, now: Date) => Promise<void>;
+}
+
 @Injectable()
 export class ClassRoomService {
+  private readonly listeners: RoomListener[] = [];
+
+  /** Watch on TV follows the room: a TV stops when its person leaves. */
+  onRoomEvents(listener: RoomListener) {
+    this.listeners.push(listener);
+  }
+
   constructor(
     @InjectModel(ClassSession.name)
     private readonly classSessionModel: Model<ClassSessionDocument>,
@@ -203,6 +216,7 @@ export class ClassRoomService {
   async leaveHosted(classId: string, userId: string, now = new Date()) {
     if (!Types.ObjectId.isValid(classId)) throw new NotFoundException('Class not found');
     await this.video?.leave(classId, userId, now);
+    for (const l of this.listeners) await l.left?.(classId, userId, now);
   }
 
   /**
@@ -326,5 +340,6 @@ export class ClassRoomService {
       { $set: { 'roomAttendance.$[open].leftAt': now } },
       { arrayFilters: [{ 'open.leftAt': null }] },
     );
+    for (const l of this.listeners) await l.ended?.(classId, now);
   }
 }

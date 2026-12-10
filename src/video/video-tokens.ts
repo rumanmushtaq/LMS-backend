@@ -16,6 +16,8 @@ export interface RoomUser {
   id: string;
   name: string;
   isTutor: boolean;
+  /** A paired TV: receives the class, never sends video, sound or data. */
+  viewOnly?: boolean;
 }
 
 /** One room per class on every service, so a rejoin lands in the same room. */
@@ -37,14 +39,16 @@ export function livekitToken(
       name: user.name,
       nbf: iat,
       exp: iat + TOKEN_TTL_SECONDS,
-      metadata: JSON.stringify({ role: user.isTutor ? 'tutor' : 'student' }),
+      metadata: JSON.stringify({ role: user.viewOnly ? 'tv' : user.isTutor ? 'tutor' : 'student' }),
       video: {
         room,
         roomJoin: true,
-        canPublish: true,
+        canPublish: !user.viewOnly,
         canSubscribe: true,
-        canPublishData: true,
-        roomAdmin: user.isTutor,
+        canPublishData: !user.viewOnly,
+        roomAdmin: user.isTutor && !user.viewOnly,
+        // Others' call layouts show no empty tile for a TV.
+        hidden: Boolean(user.viewOnly),
       },
     },
     { secret: apiSecret, algorithm: 'HS256', noTimestamp: true },
@@ -116,7 +120,7 @@ export function agoraToken(
     appCertificate,
     channel,
     user.id,
-    RtcRole.PUBLISHER,
+    user.viewOnly ? RtcRole.SUBSCRIBER : RtcRole.PUBLISHER,
     TOKEN_TTL_SECONDS,
     TOKEN_TTL_SECONDS,
   );

@@ -19,6 +19,7 @@ import { resolveClientIp } from '../common/utils';
 import { IpBlockService } from '../security/services/ip-block.service';
 import { IpActivityService } from '../security/services/ip-activity.service';
 import { SessionService } from '../auth/services/session.service';
+import { verifyTvToken } from '../classes/tv-token';
 import {
   sanitizeAttachment,
   attachmentPreview,
@@ -111,6 +112,19 @@ export class ChatGateway
           );
         }
 
+        // A paired TV ("Watch on TV") signs in to nothing. Its view-only
+        // token admits it to class rooms and nothing else (handleConnection).
+        const tvToken = client.handshake.auth?.tvToken;
+        if (tvToken) {
+          const tv = verifyTvToken(
+            String(tvToken),
+            this.configService.get<string>('jwt.accessSecret') ?? '',
+          );
+          if (!tv) return next(new Error('Unauthorized'));
+          client.data.tv = { pairingId: tv.pid, classId: tv.cid };
+          return next();
+        }
+
         const token = this.extractTokenFromHeader(client);
         if (!token) {
           return next(new Error('Unauthorized'));
@@ -143,6 +157,16 @@ export class ChatGateway
   }
 
   handleConnection(client: Socket) {
+    // A TV is nobody: no personal room, no online status, and only the
+    // class-room events reach any handler.
+    if (client.data.tv) {
+      client.use(([event], next) =>
+        /^class(Room|Board):/.test(String(event))
+          ? next()
+          : next(new Error('Not allowed from a TV')),
+      );
+      return;
+    }
     // The handshake middleware has already authenticated the socket, so a
     // userId is guaranteed. The guard is purely defensive.
     const userId: string | undefined = client.data.userId;
