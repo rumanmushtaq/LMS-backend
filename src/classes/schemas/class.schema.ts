@@ -125,6 +125,30 @@ export class ClassVideo {
 
 export const ClassVideoSchema = SchemaFactory.createForClass(ClassVideo);
 
+/**
+ * The class whiteboard: the latest drawing (Excalidraw elements) and whether
+ * students may draw on it. Saved while the class runs, so a rejoin picks it
+ * up and students can look at it again after the class.
+ */
+@Schema({ _id: false })
+export class ClassBoard {
+  /**
+   * The drawing as a JSON array of Excalidraw elements. Stored as text:
+   * element objects come from the browser and are never queried, and text
+   * cannot trip over field names MongoDB reserves.
+   */
+  @Prop({ type: String, default: '[]' })
+  elements: string;
+
+  @Prop({ type: Boolean, default: false })
+  studentsCanDraw: boolean;
+
+  @Prop({ type: Date, default: null })
+  updatedAt: Date | null;
+}
+
+export const ClassBoardSchema = SchemaFactory.createForClass(ClassBoard);
+
 export type ClassSessionDocument = HydratedDocument<ClassSession>;
 
 @Schema({ timestamps: true })
@@ -273,6 +297,17 @@ export class ClassSession extends Document {
   @ApiProperty({ description: 'Video service this class room runs on' })
   @Prop({ type: ClassVideoSchema, default: () => ({}) })
   video: ClassVideo;
+
+  // ── Whiteboard ──────────────────────────────────────────────────────────
+  // The drawing can be large, so it is left out of every class query unless
+  // asked for (`select('+board')`); `boardSavedAt` is the small marker the
+  // class lists use to offer "Open board" after the class.
+  @Prop({ type: ClassBoardSchema, default: () => ({}), select: false })
+  board: ClassBoard;
+
+  @ApiProperty({ description: 'When the class whiteboard was last saved' })
+  @Prop({ type: Date, default: null })
+  boardSavedAt: Date | null;
 }
 
 export const ClassSessionSchema = SchemaFactory.createForClass(ClassSession);

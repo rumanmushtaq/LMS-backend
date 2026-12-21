@@ -9,6 +9,7 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { ClassRoomService, RoomRole } from './services/class-room.service';
+import { ClassBoardService } from './services/class-board.service';
 import { ROOM_MAX_PARTICIPANTS } from './classes.constants';
 import { ClassTvService } from './services/class-tv.service';
 
@@ -63,6 +64,7 @@ export class ClassRoomGateway implements OnGatewayDisconnect {
 
   constructor(
     private readonly rooms: ClassRoomService,
+    private readonly boards: ClassBoardService,
     @Optional() private readonly tv?: ClassTvService,
   ) {
     // A TV whose person disconnected it, left, or whose class ended is sent
@@ -237,6 +239,11 @@ export class ClassRoomGateway implements OnGatewayDisconnect {
     } catch (e) {
       return { ok: false, error: errorMessage(e) };
     }
+    await this.boards
+      .close(joined.classId)
+      .catch((e) =>
+        this.logger.warn(`Could not save the board: ${errorMessage(e)}`),
+      );
 
     const room = roomName(joined.classId);
     this.server.to(room).emit('classRoom:ended', { classId: joined.classId });
