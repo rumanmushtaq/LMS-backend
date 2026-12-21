@@ -5,12 +5,16 @@ import { ClassesService } from './services/classes.service';
 import { GroupClassService } from './services/group-class.service';
 import { GroupClassCheckoutService } from './services/group-class-checkout.service';
 import { GroupClassFulfilment } from './services/group-class.fulfilment';
+import { ClassRoomService } from './services/class-room.service';
+import { ClassRoomGateway } from './class-room.gateway';
+import { ClassEmailService } from './services/class-email.service';
 import { ClassSession, ClassSessionSchema } from './schemas/class.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { LiveModule } from '../live/live.module';
 import { ChatModule } from '../chat/chat.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PaymentsModule } from '../payments/payments.module';
+import { VideoModule } from '../video/video.module';
 
 @Module({
   imports: [
@@ -25,6 +29,7 @@ import { PaymentsModule } from '../payments/payments.module';
     // Seats are sold through the payments module; the dependency runs only
     // this way, and fulfilment comes back via FulfilmentRegistry.
     PaymentsModule,
+    VideoModule, // picks the video service each class room runs on
   ],
   controllers: [ClassesController],
   providers: [
@@ -32,6 +37,9 @@ import { PaymentsModule } from '../payments/payments.module';
     GroupClassService,
     GroupClassCheckoutService,
     GroupClassFulfilment,
+    ClassRoomService,
+    ClassRoomGateway,
+    ClassEmailService, // approval emails + 30/5-minute reminder emails
   ],
   exports: [ClassesService, GroupClassService],
 })

@@ -134,6 +134,108 @@ export class EnvironmentVariables {
   @IsOptional()
   LIVE_PROVIDER: string = 'vimeo';
 
+  // Provider for NEW teacher "go live" streams, set apart from classes.
+  // Unset: YouTube when its credentials are present, otherwise self-hosted.
+  @IsIn(['vimeo', 'youtube', 'self'])
+  @IsOptional()
+  TEACHER_STREAM_PROVIDER?: string;
+
+  // TURN relay for the two-way class room (e.g. Metered's free Open Relay).
+  // Optional: without it, people on strict networks cannot connect, everyone
+  // else still can. TURN_URLS is comma-separated.
+  @IsString()
+  @IsOptional()
+  TURN_URLS?: string;
+
+  @IsString()
+  @IsOptional()
+  TURN_USERNAME?: string;
+
+  @IsString()
+  @IsOptional()
+  TURN_CREDENTIAL?: string;
+
+  // coturn `use-auth-secret`: the backend hands out short-lived passwords
+  // signed with this secret instead of one static password.
+  @IsString()
+  @IsOptional()
+  TURN_SECRET?: string;
+
+  @IsString()
+  @IsOptional()
+  TURN_TTL_SECONDS?: string;
+
+  // Hosted video services for the class room (src/video). Each is optional:
+  // a service is only picked once all its keys are set. The picker keeps each
+  // one under VIDEO_SAFETY_PERCENT (default 80) of its free monthly minutes.
+  @IsString()
+  @IsOptional()
+  VIDEO_SAFETY_PERCENT?: string;
+
+  @IsString()
+  @IsOptional()
+  LIVEKIT_CLOUD_URL?: string;
+
+  @IsString()
+  @IsOptional()
+  LIVEKIT_CLOUD_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  LIVEKIT_CLOUD_API_SECRET?: string;
+
+  @IsString()
+  @IsOptional()
+  LIVEKIT_SELF_URL?: string;
+
+  @IsString()
+  @IsOptional()
+  LIVEKIT_SELF_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  LIVEKIT_SELF_API_SECRET?: string;
+
+  @IsString()
+  @IsOptional()
+  STREAM_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  STREAM_API_SECRET?: string;
+
+  @IsString()
+  @IsOptional()
+  HMS_ACCESS_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  HMS_APP_SECRET?: string;
+
+  @IsString()
+  @IsOptional()
+  HMS_TEMPLATE_ID?: string;
+
+  @IsString()
+  @IsOptional()
+  HMS_ROLE_TUTOR?: string;
+
+  @IsString()
+  @IsOptional()
+  HMS_ROLE_STUDENT?: string;
+
+  @IsString()
+  @IsOptional()
+  AGORA_APP_ID?: string;
+
+  @IsString()
+  @IsOptional()
+  AGORA_APP_CERTIFICATE?: string;
+
+  @IsString()
+  @IsOptional()
+  DAILY_API_KEY?: string;
+
   // YouTube Live — optional so the app still boots without it; live-class
   // endpoints fail clearly at call time if credentials are missing.
   @IsString()
@@ -154,10 +256,13 @@ export class EnvironmentVariables {
   @IsOptional()
   YOUTUBE_DELETE_AFTER_END: string = 'true';
 
-  // Browser->RTMP relay binary (defaults to 'ffmpeg' on PATH).
+  // Browser relay binary. Optional: see the note on the field.
   @IsString()
   @IsOptional()
-  FFMPEG_PATH: string = 'ffmpeg';
+  // No default on purpose: unset means "use the bundled static ffmpeg".
+  // A default of 'ffmpeg' here would win over that fallback and send the
+  // relay looking for a system binary the server does not have.
+  FFMPEG_PATH?: string;
 
   @IsString()
   @IsOptional()

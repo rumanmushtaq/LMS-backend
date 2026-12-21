@@ -69,6 +69,62 @@ export class LiveSession {
 
 export const LiveSessionSchema = SchemaFactory.createForClass(LiveSession);
 
+/** One visit to the two-way class room: a join, and the leave that closed it. */
+@Schema({ _id: false })
+export class RoomAttendance {
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  user: Types.ObjectId;
+
+  @Prop({ type: String, enum: ['tutor', 'student'], required: true })
+  role: 'tutor' | 'student';
+
+  @Prop({ type: Date, required: true })
+  joinedAt: Date;
+
+  @Prop({ type: Date, default: null })
+  leftAt: Date | null;
+
+  /** Last presence ping from a hosted-video room (counts its minutes). */
+  @Prop({ type: Date, default: null })
+  lastSeenAt: Date | null;
+}
+
+export const RoomAttendanceSchema = SchemaFactory.createForClass(RoomAttendance);
+
+/**
+ * Which video service this class runs on. Picked when the room first opens
+ * and kept for the whole class; `reservedMinutes` holds that much of the
+ * service's free allowance until the class is settled.
+ */
+@Schema({ _id: false })
+export class ClassVideo {
+  @Prop({ type: String, default: null })
+  provider: string | null;
+
+  @Prop({ type: Date, default: null })
+  assignedAt: Date | null;
+
+  @Prop({ type: Number, default: 0 })
+  reservedMinutes: number;
+
+  /** Tutor + enrolled students when picked; counts toward at-once caps. */
+  @Prop({ type: Number, default: 0 })
+  people: number;
+
+  /** The service's own room id, where it needs one created (Daily, 100ms). */
+  @Prop({ type: String, default: null })
+  roomRef: string | null;
+
+  /** Services that failed for this class; the picker skips them. */
+  @Prop({ type: [String], default: [] })
+  failed: string[];
+
+  @Prop({ type: Date, default: null })
+  settledAt: Date | null;
+}
+
+export const ClassVideoSchema = SchemaFactory.createForClass(ClassVideo);
+
 export type ClassSessionDocument = HydratedDocument<ClassSession>;
 
 @Schema({ timestamps: true })
@@ -112,9 +168,12 @@ export class ClassSession extends Document {
   @Prop({ type: Number, default: 0, min: 0 })
   price: number;
 
+  // No default: the unique index below is sparse, which skips a missing
+  // field but not a null one, so a stored null made every private class
+  // after the first fail to save with a duplicate-key error.
   @ApiProperty({ description: 'Random token in the shareable invite link' })
-  @Prop({ type: String, default: null })
-  inviteToken: string | null;
+  @Prop({ type: String })
+  inviteToken?: string | null;
 
   /**
    * Students who left (or were removed). Leaving frees the seat for someone
@@ -191,9 +250,40 @@ export class ClassSession extends Document {
   @Prop({ type: Date, default: null })
   startNotifiedAt: Date | null;
 
+  // ── Email reminders ─────────────────────────────────────────────────────
+  // Stamped when the reminder sweep claims a class for its 30- or 5-minute
+  // reminder email. Same claim-before-send pattern as startNotifiedAt, so each
+  // reminder goes out once even with several API instances. Cleared when the
+  // class is moved to a new start time, so the new time gets its reminders.
+  @Prop({ type: Date, default: null })
+  reminder30SentAt: Date | null;
+
+  @Prop({ type: Date, default: null })
+  reminder5SentAt: Date | null;
+
   @ApiProperty({ description: 'Vimeo live-broadcast metadata for this class' })
   @Prop({ type: LiveSessionSchema, default: () => ({}) })
   liveSession: LiveSession;
+
+  // ── Two-way class room ──────────────────────────────────────────────────
+  // Video in the room goes browser to browser; the server only relays the
+  // connection messages. What it does keep is who came and for how long —
+  // the record a future payout or no-show dispute is settled from.
+  @ApiProperty({ description: 'Who joined the two-way class room, and when' })
+  @Prop({ type: [RoomAttendanceSchema], default: [] })
+  roomAttendance: RoomAttendance[];
+
+  @ApiProperty({ description: 'When the tutor first entered the class room' })
+  @Prop({ type: Date, default: null })
+  roomStartedAt: Date | null;
+
+  @ApiProperty({ description: 'When the tutor ended the class in the room' })
+  @Prop({ type: Date, default: null })
+  roomEndedAt: Date | null;
+
+  @ApiProperty({ description: 'Video service this class room runs on' })
+  @Prop({ type: ClassVideoSchema, default: () => ({}) })
+  video: ClassVideo;
 }
 
 export const ClassSessionSchema = SchemaFactory.createForClass(ClassSession);

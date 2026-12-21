@@ -49,11 +49,14 @@ export interface InstructorProfileData {
   totalDurationMinutes: number;
   studentCount: number;
   hourlyRate: number | null;
+  isTrending: boolean;
   createdAt: Date;
 }
 
 export interface InstructorDetailData extends InstructorProfileData {
   aboutMe: string | null;
+  /** Intro video from onboarding or the legacy migration (upload or YouTube/Vimeo link). */
+  introVideoUrl: string | null;
   education: EducationItem[];
   experience: ExperienceItem[];
   certifications: string[];
@@ -91,6 +94,7 @@ export class InstructorsService {
       priceMin,
       priceMax,
       sortBy = InstructorSortBy.NEWLY_PUBLISHED,
+      trending,
     } = dto;
 
     // Base filter: only active tutors
@@ -122,6 +126,11 @@ export class InstructorsService {
         { 'kycData.subjects': { $in: [category] } },
         { 'kycData.category': category },
       ]);
+    }
+
+    // Home page "Trending Instructors": only tutors an admin picked.
+    if (trending) {
+      filter.isTrending = true;
     }
 
     // Filter by level
@@ -172,6 +181,10 @@ export class InstructorsService {
       default:
         sortOption = { createdAt: -1 };
     }
+    // Trending is an admin's curated list: the latest pick leads.
+    if (trending) {
+      sortOption = { trendingAt: -1 };
+    }
 
     const skip = (page - 1) * limit;
     const [users, totalCount] = await Promise.all([
@@ -180,7 +193,7 @@ export class InstructorsService {
         .sort(sortOption)
         .skip(skip)
         .limit(limit)
-        .select('firstName lastName email kycData createdAt')
+        .select('firstName lastName email kycData isTrending createdAt')
         .lean()
         .exec(),
       this.userModel.countDocuments(filter).exec(),
@@ -215,6 +228,7 @@ export class InstructorsService {
         // Onboarding stores `pricePerHour`; older/seeded records use
         // `hourlyRate`. Read both so every tutor's rate actually shows.
         hourlyRate: kc.hourlyRate ?? kc.pricePerHour ?? null,
+        isTrending: Boolean((u as any).isTrending),
         createdAt: u.createdAt,
       };
     });
@@ -426,6 +440,7 @@ export class InstructorsService {
       title: kc.title || null,
       bio: kc.bio || null,
       aboutMe: kc.aboutMe || kc.bio || defaultAboutMe,
+      introVideoUrl: kc.introVideoUrl || null,
       specialties: kc.specialties || [],
       categories: kc.categories || [],
       level: kc.level || null,
@@ -435,6 +450,7 @@ export class InstructorsService {
       totalDurationMinutes: kc.totalDurationMinutes ?? 0,
       studentCount: kc.studentCount ?? 0,
       hourlyRate: kc.hourlyRate ?? kc.pricePerHour ?? null,
+      isTrending: Boolean((user as any).isTrending),
       createdAt: user.createdAt,
       education:
         kc.education && kc.education.length > 0

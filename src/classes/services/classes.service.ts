@@ -1,6 +1,7 @@
 import {
   Injectable,
   Logger,
+  Optional,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
@@ -35,6 +36,8 @@ import {
   TUTOR_CANCELLATIONS_PER_STUDENT_LIMIT,
   TUTOR_MISSED_CLASSES_LIMIT,
 } from '../classes.constants';
+import { ROOM_PEOPLE_CAP } from '../../video/video-providers';
+import { ClassEmailService } from './class-email.service';
 
 /** How often the missed-class sweep runs. */
 const MISSED_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
@@ -61,6 +64,8 @@ export class ClassesService {
     private readonly chatService: ChatService,
     private readonly chatGateway: ChatGateway,
     private readonly notificationsService: NotificationsService,
+    // Optional so unit tests that build this service by hand need not supply it.
+    @Optional() private readonly classEmails?: ClassEmailService,
   ) {}
 
   // ─── Tutor / Admin creates a class directly ──────────────────────────────────
@@ -195,6 +200,16 @@ export class ClassesService {
         },
       );
     }
+
+    // Approval emails (each sent only if an admin switched it on). Not
+    // awaited: a slow or failing mail server must not hold up the approval.
+    this.classEmails
+      ?.sendApprovalEmails(id)
+      .catch((error) =>
+        this.logger.error(
+          `Approval emails for class ${id} failed: ${error.message}`,
+        ),
+      );
 
     return saved;
   }
@@ -338,7 +353,19 @@ export class ClassesService {
       );
     }
 
+    const previousStart = classSession.startTime
+      ? new Date(classSession.startTime).getTime()
+      : null;
     Object.assign(classSession, updateClassDto);
+    // Moved to a new time: the reminders belong to the old time, so clear
+    // them and let the sweep send them again for the new one.
+    if (
+      updateClassDto.startTime !== undefined &&
+      new Date(classSession.startTime).getTime() !== previousStart
+    ) {
+      classSession.reminder30SentAt = null;
+      classSession.reminder5SentAt = null;
+    }
     return classSession.save();
   }
 
@@ -520,7 +547,7 @@ export class ClassesService {
         endTime: { $gt: now },
         startNotifiedAt: null,
       })
-      .select('_id title startTime students')
+      .select('_id title startTime students visibility maxStudents')
       .lean();
 
     if (starting.length === 0) {
@@ -547,11 +574,20 @@ export class ClassesService {
       );
       if (studentIds.length === 0) continue;
 
+      const classId = c._id.toString();
+      // A class that fits the two-way room is taught there; sending its
+      // students to the broadcast page would leave them waiting for a stream
+      // that never starts. Same rule as the web app's usesTwoWayRoom.
+      const twoWay =
+        c.visibility !== 'group' || (c.maxStudents ?? 0) + 1 <= ROOM_PEOPLE_CAP;
       await this.notifyClassAlert(studentIds, {
         kind: 'class_starting',
-        classId: c._id.toString(),
+        classId,
         title: c.title,
         startTime: c.startTime,
+        joinUrl: twoWay
+          ? `/classes/${classId}/room`
+          : `/student/classes/${classId}/live`,
         notificationTitle: `Class starting now: ${c.title}`,
         notificationBody:
           'Your scheduled class time has arrived. Open the class to join.',
@@ -579,6 +615,8 @@ export class ClassesService {
       classId: string;
       title: string;
       startTime?: Date;
+      /** Where the alert's button takes the student; defaults to the broadcast. */
+      joinUrl?: string;
       notificationTitle: string;
       notificationBody: string;
     },
@@ -588,7 +626,7 @@ export class ClassesService {
       classId: alert.classId,
       title: alert.title,
       startTime: alert.startTime ?? null,
-      joinUrl: `/student/classes/${alert.classId}/live`,
+      joinUrl: alert.joinUrl ?? `/student/classes/${alert.classId}/live`,
     };
 
     // Persisted so the alert survives a reload and reaches a student who logs

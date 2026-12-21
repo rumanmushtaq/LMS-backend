@@ -6,6 +6,12 @@ export const appConfig = registerAs('app', () => ({
   name: process.env.APP_NAME || 'Varona Academy',
   url: process.env.APP_URL || 'http://localhost:3000',
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:4200',
+  /**
+   * IANA time zone that class times are written in inside emails, e.g.
+   * "America/Bogota". Users have no stored time zone, so emails cannot show
+   * each reader's local time; the zone name is printed next to every time.
+   */
+  timezone: process.env.APP_TIMEZONE || 'UTC',
 }));
 
 export const databaseConfig = registerAs('database', () => ({
@@ -123,9 +129,10 @@ export const vimeoConfig = registerAs('vimeo', () => ({
 }));
 
 export const ingestConfig = registerAs('ingest', () => ({
-  // Binary for the browser->RTMP relay. Plain 'ffmpeg' when it is on PATH;
-  // point at a static build otherwise.
-  ffmpegPath: process.env.FFMPEG_PATH || 'ffmpeg',
+  // Binary for the browser relay. Unset: the static build bundled through
+  // @ffmpeg-installer/ffmpeg, so a server without ffmpeg installed can still
+  // broadcast (see IngestService.ffmpegPath).
+  ffmpegPath: process.env.FFMPEG_PATH || undefined,
   // Where self-hosted live HLS playlists are written and served from.
   hlsDir: process.env.LIVE_HLS_DIR,
 }));
@@ -134,6 +141,9 @@ export const liveConfig = registerAs('live', () => ({
   // Broadcast provider for NEW live classes: 'vimeo' (default) or 'youtube'.
   // Existing sessions always stay on the provider they were created with.
   provider: process.env.LIVE_PROVIDER || 'vimeo',
+  // Provider for NEW teacher streams. Unset: YouTube when its credentials
+  // are present, otherwise self-hosted (see LiveStreamingService).
+  streamProvider: process.env.TEACHER_STREAM_PROVIDER || undefined,
 }));
 
 export const youtubeConfig = registerAs('youtube', () => ({

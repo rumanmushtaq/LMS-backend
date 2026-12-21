@@ -20,6 +20,10 @@ import {
   getAccountActivatedEmailText,
   getAccountSuspendedEmailHtml,
   getAccountSuspendedEmailText,
+  getClassApprovedEmail,
+  getClassReminderEmail,
+  ClassEmailData,
+  ClassReminderData,
 } from '../templates';
 
 export interface EmailOptions {
@@ -247,5 +251,35 @@ export class EmailService {
       html: getAccountSuspendedEmailHtml(templateData),
       text: getAccountSuspendedEmailText(templateData),
     });
+  }
+
+  /**
+   * The web app's address for links in emails. FRONTEND_URL may hold several
+   * comma-separated origins (CORS accepts that), so take the first.
+   */
+  get webUrl(): string {
+    return (this.frontendUrl ?? '').split(',')[0].trim().replace(/\/+$/, '');
+  }
+
+  async sendClassApprovedEmail(
+    email: string,
+    data: Omit<ClassEmailData, 'appName' | 'year'>,
+  ): Promise<boolean> {
+    const rendered = getClassApprovedEmail({
+      ...this.getBaseTemplateData(),
+      ...data,
+    });
+    return this.sendEmail({ to: email, ...rendered });
+  }
+
+  async sendClassReminderEmail(
+    email: string,
+    data: Omit<ClassReminderData, 'appName' | 'year'>,
+  ): Promise<boolean> {
+    const rendered = getClassReminderEmail({
+      ...this.getBaseTemplateData(),
+      ...data,
+    });
+    return this.sendEmail({ to: email, ...rendered });
   }
 }

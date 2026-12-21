@@ -3,13 +3,30 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { ClassesService } from '../classes/services/classes.service';
+import { TeacherStreamsService } from '../teacher-streams/teacher-streams.service';
 import { buildFfmpegArgs, buildHlsArgs, isH264Mime, rtmpTarget } from './ffmpeg-args';
+
+/**
+ * The static ffmpeg shipped in node_modules by @ffmpeg-installer/ffmpeg, or
+ * null on a platform it has no build for. The production server has no
+ * system ffmpeg, so without this every live class and stream failed with
+ * "ffmpeg was not found".
+ */
+function bundledFfmpeg(): string | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    return require('@ffmpeg-installer/ffmpeg').path as string;
+  } catch {
+    return null;
+  }
+}
 
 /** The slice of a child process the relay actually uses — swappable in tests. */
 export interface IngestProcess {
@@ -17,6 +34,8 @@ export interface IngestProcess {
   stderr?: { on(event: 'data', cb: (d: Buffer) => void): void } | null;
   kill(signal?: NodeJS.Signals): void;
   on(event: 'exit' | 'error', cb: (...args: any[]) => void): void;
+  /** Undefined when the process could not be started (e.g. ffmpeg missing). */
+  pid?: number;
 }
 
 export type SpawnFn = (cmd: string, args: string[]) => IngestProcess;
@@ -33,9 +52,15 @@ interface Session {
   killTimer: NodeJS.Timeout | null;
   /** Set for self-hosted sessions; removed when the broadcast ends (live-only). */
   hlsDir: string | null;
+  /** Teacher streams report video flow so the stale sweep leaves them be. */
+  isStream: boolean;
+  lastHeartbeatAt: number;
 }
 
 const KILL_GRACE_MS = 3000;
+
+/** How often a running teacher stream records that video is still flowing. */
+const HEARTBEAT_EVERY_MS = 30_000;
 
 /**
  * Browser→RTMP relay: one ffmpeg process per live class. The tutor's browser
@@ -58,10 +83,17 @@ export class IngestService {
   constructor(
     private readonly classesService: ClassesService,
     private readonly config: ConfigService,
+    // Optional so the class-only specs can build the service without it.
+    @Optional() private readonly teacherStreams?: TeacherStreamsService,
   ) {}
 
+  /** FFMPEG_PATH when set, else the bundled build, else ffmpeg on PATH. */
   private get ffmpegPath(): string {
-    return this.config.get<string>('ingest.ffmpegPath') || 'ffmpeg';
+    return (
+      this.config.get<string>('ingest.ffmpegPath') ||
+      bundledFfmpeg() ||
+      'ffmpeg'
+    );
   }
 
   private get hlsDir(): string {
@@ -86,13 +118,25 @@ export class IngestService {
     mimeType: string | undefined,
     onEvent: IngestEventHandler,
   ): Promise<void> {
-    const cls = await this.classesService.findOne(classId);
-    const tutorId = (cls.tutorId as any)?._id?.toString?.() ?? String(cls.tutorId);
+    // The id is a live class or a teacher stream; both carry a liveSession.
+    const stream = await this.teacherStreams?.findBroadcastTarget(classId);
+    let tutorId: string;
+    let live: any;
+    if (stream) {
+      if (!stream.active) {
+        throw new BadRequestException('This stream has ended. Start a new one.');
+      }
+      tutorId = stream.tutorId;
+      live = stream.liveSession;
+    } else {
+      const cls = await this.classesService.findOne(classId);
+      tutorId = (cls.tutorId as any)?._id?.toString?.() ?? String(cls.tutorId);
+      live = cls.liveSession;
+    }
     if (tutorId !== userId) {
       throw new ForbiddenException('Only the class tutor can broadcast');
     }
 
-    const live = cls.liveSession;
     const isSelfHosted = live?.provider === 'self';
     if (!isSelfHosted && (!live?.rtmpUrl || !live?.streamKey)) {
       throw new BadRequestException(
@@ -133,6 +177,8 @@ export class IngestService {
       stopping: false,
       killTimer: null,
       hlsDir,
+      isStream: !!stream,
+      lastHeartbeatAt: 0,
     };
     this.sessions.set(classId, session);
 
@@ -163,6 +209,11 @@ export class IngestService {
       }
     });
 
+    // Node leaves `pid` undefined when the binary could not be started; the
+    // 'error' handler above then reports why. Saying "ready" anyway made the
+    // page go live with no video behind it, so students waited forever.
+    if (proc.pid === undefined) return;
+
     this.logger.log(`Broadcast relay started for class ${classId}`);
     onEvent('ready');
   }
@@ -176,6 +227,13 @@ export class IngestService {
       throw new ForbiddenException('Only the class tutor can broadcast');
     }
     session.proc.stdin.write(chunk);
+
+    if (session.isStream && Date.now() - session.lastHeartbeatAt > HEARTBEAT_EVERY_MS) {
+      session.lastHeartbeatAt = Date.now();
+      this.teacherStreams?.heartbeat(classId).catch((err: any) =>
+        this.logger.warn(`Stream heartbeat failed: ${err?.message}`),
+      );
+    }
   }
 
   stop(classId: string, userId: string): void {
