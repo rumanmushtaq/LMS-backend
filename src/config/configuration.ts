@@ -6,6 +6,12 @@ export const appConfig = registerAs('app', () => ({
   name: process.env.APP_NAME || 'Varona Academy',
   url: process.env.APP_URL || 'http://localhost:3000',
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:4200',
+  /**
+   * IANA time zone that class times are written in inside emails, e.g.
+   * "America/Bogota". Users have no stored time zone, so emails cannot show
+   * each reader's local time; the zone name is printed next to every time.
+   */
+  timezone: process.env.APP_TIMEZONE || 'UTC',
 }));
 
 export const databaseConfig = registerAs('database', () => ({

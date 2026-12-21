@@ -250,6 +250,17 @@ export class ClassSession extends Document {
   @Prop({ type: Date, default: null })
   startNotifiedAt: Date | null;
 
+  // ── Email reminders ─────────────────────────────────────────────────────
+  // Stamped when the reminder sweep claims a class for its 30- or 5-minute
+  // reminder email. Same claim-before-send pattern as startNotifiedAt, so each
+  // reminder goes out once even with several API instances. Cleared when the
+  // class is moved to a new start time, so the new time gets its reminders.
+  @Prop({ type: Date, default: null })
+  reminder30SentAt: Date | null;
+
+  @Prop({ type: Date, default: null })
+  reminder5SentAt: Date | null;
+
   @ApiProperty({ description: 'Vimeo live-broadcast metadata for this class' })
   @Prop({ type: LiveSessionSchema, default: () => ({}) })
   liveSession: LiveSession;

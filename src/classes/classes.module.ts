@@ -7,6 +7,7 @@ import { GroupClassCheckoutService } from './services/group-class-checkout.servi
 import { GroupClassFulfilment } from './services/group-class.fulfilment';
 import { ClassRoomService } from './services/class-room.service';
 import { ClassRoomGateway } from './class-room.gateway';
+import { ClassEmailService } from './services/class-email.service';
 import { ClassSession, ClassSessionSchema } from './schemas/class.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { LiveModule } from '../live/live.module';
@@ -38,6 +39,7 @@ import { VideoModule } from '../video/video.module';
     GroupClassFulfilment,
     ClassRoomService,
     ClassRoomGateway,
+    ClassEmailService, // approval emails + 30/5-minute reminder emails
   ],
   exports: [ClassesService, GroupClassService],
 })
