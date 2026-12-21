@@ -376,6 +376,35 @@ export class VideoService {
     return { provider: BROADCAST };
   }
 
+  /**
+   * View-only join details for a paired TV, on the class's current service.
+   * Unlike a person's join, a TV that cannot connect never moves the class.
+   */
+  async viewerJoinInfo(
+    classSession: ClassSessionDocument,
+    viewer: { id: string; name: string },
+  ): Promise<VideoJoin> {
+    const provider = await this.assign(classSession);
+    return this.joinFor(provider, classSession, { ...viewer, isTutor: false, viewOnly: true });
+  }
+
+  /**
+   * A paired TV is one more person on the class's service: it holds minutes
+   * for the rest of the class, and counts toward how many people the
+   * service carries at once. Its real minutes are counted by its pings.
+   */
+  async addViewer(classSession: ClassSessionDocument, now = new Date()) {
+    const provider = classSession.video?.provider;
+    if (!provider || provider === BROADCAST) return;
+    const remaining =
+      Math.max(0, Math.ceil((new Date(classSession.endTime).getTime() - now.getTime()) / 60000)) +
+      RESERVE_EXTRA_MINUTES;
+    await this.classModel.updateOne(
+      { _id: classSession._id, 'video.settledAt': null },
+      { $inc: { 'video.people': 1, 'video.reservedMinutes': remaining } },
+    );
+  }
+
   private env(name: string): string {
     const value = this.config.get<string>(name)?.trim();
     if (!value) throw new BadRequestException(`${name} is not set`);
@@ -423,9 +452,13 @@ export class VideoService {
           roomId = await hmsRoomId(accessKey, secret, this.env('HMS_TEMPLATE_ID'), room);
           await this.classModel.updateOne({ _id: doc._id }, { $set: { 'video.roomRef': roomId } });
         }
-        const role = user.isTutor
-          ? this.config.get<string>('HMS_ROLE_TUTOR') || 'host'
-          : this.config.get<string>('HMS_ROLE_STUDENT') || 'guest';
+        const role = user.viewOnly
+          ? this.config.get<string>('HMS_ROLE_VIEWER') ||
+            this.config.get<string>('HMS_ROLE_STUDENT') ||
+            'guest'
+          : user.isTutor
+            ? this.config.get<string>('HMS_ROLE_TUTOR') || 'host'
+            : this.config.get<string>('HMS_ROLE_STUDENT') || 'guest';
         return { provider, authToken: hmsAuthToken(accessKey, secret, roomId, role, user) };
       }
       case 'agora': {
