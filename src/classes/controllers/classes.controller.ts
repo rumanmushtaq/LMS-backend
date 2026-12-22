@@ -22,10 +22,7 @@ import {
   DeclineClassDto,
 } from '../dto/create-class.dto';
 import { CancelClassDto, UpdateClassDto } from '../dto/update-class.dto';
-import {
-  CreateGroupClassDto,
-  PurchaseSeatDto,
-} from '../dto/group-class.dto';
+import { CreateGroupClassDto, PurchaseSeatDto } from '../dto/group-class.dto';
 import { GroupClassCheckoutService } from '../services/group-class-checkout.service';
 import { ClassRoomService } from '../services/class-room.service';
 import { ClassBoardService } from '../services/class-board.service';
@@ -69,7 +66,9 @@ export class ClassesController {
 
   @Post('group')
   @Roles(UserRole.TUTOR, UserRole.ADMIN)
-  @ApiOperation({ summary: 'Open a group class and get its invite link (Tutor)' })
+  @ApiOperation({
+    summary: 'Open a group class and get its invite link (Tutor)',
+  })
   createGroupClass(@Req() req: any, @Body() dto: CreateGroupClassDto) {
     return this.groupClasses.createGroupClass(req.user._id.toString(), {
       title: dto.title,
@@ -88,7 +87,8 @@ export class ClassesController {
   }
 
   // The only route to a seat. There is deliberately no "enroll me" endpoint:
-  // membership is granted by settled payment, in GroupClassFulfilment.
+  // membership is granted by settled payment, in GroupClassFulfilment — or,
+  // while the admin's "free classes for testing" switch is on, straight away.
   @Post(':id/purchase')
   @Roles(UserRole.STUDENT)
   @ApiOperation({ summary: 'Pay for a seat in a group class (Student)' })
@@ -313,14 +313,17 @@ export class ClassesController {
 
   @Get(':id/room')
   @ApiOperation({
-    summary: 'Class room details + STUN/TURN servers (tutor or enrolled student)',
+    summary:
+      'Class room details + STUN/TURN servers (tutor or enrolled student)',
   })
   getRoom(@Req() req: any, @Param('id') id: string) {
     return this.classRoom.getRoomInfo(id, req.user._id.toString());
   }
 
   @Post(':id/room/presence')
-  @ApiOperation({ summary: 'Once-a-minute ping from a hosted video room (counts minutes)' })
+  @ApiOperation({
+    summary: 'Once-a-minute ping from a hosted video room (counts minutes)',
+  })
   roomPresence(@Req() req: any, @Param('id') id: string) {
     return this.classRoom.presence(id, req.user._id.toString());
   }
@@ -333,7 +336,9 @@ export class ClassesController {
   }
 
   @Post(':id/room/end')
-  @ApiOperation({ summary: 'Tutor: end the class (rooms on hosted video services)' })
+  @ApiOperation({
+    summary: 'Tutor: end the class (rooms on hosted video services)',
+  })
   async roomEnd(@Req() req: any, @Param('id') id: string) {
     await this.classRoom.endClass(id, req.user._id.toString());
     await this.classBoard.close(id);
@@ -341,7 +346,9 @@ export class ClassesController {
   }
 
   @Post(':id/room/switch')
-  @ApiOperation({ summary: 'Tutor: video not working, move the class to the next service' })
+  @ApiOperation({
+    summary: 'Tutor: video not working, move the class to the next service',
+  })
   roomSwitch(@Req() req: any, @Param('id') id: string) {
     return this.classRoom.switchVideo(id, req.user._id.toString());
   }

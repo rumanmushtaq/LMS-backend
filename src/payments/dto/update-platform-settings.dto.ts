@@ -2,6 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsEnum,
   IsNumber,
   IsOptional,
@@ -56,4 +57,12 @@ export class UpdatePlatformSettingsDto {
   @IsArray()
   @IsString({ each: true })
   enabledProviders?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'TESTING ONLY: when true, students join group classes without paying',
+  })
+  @IsOptional()
+  @IsBoolean()
+  freeClassesForTesting?: boolean;
 }

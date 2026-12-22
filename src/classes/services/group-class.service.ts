@@ -46,6 +46,11 @@ export interface GroupClassPreview {
   maxStudents: number;
   seatsLeft: number;
   open: boolean;
+  /**
+   * The admin's testing switch: when true, joining costs nothing and the
+   * page should offer "Join for free" instead of a checkout.
+   */
+  freeForTesting: boolean;
 }
 
 /**
@@ -99,7 +104,9 @@ export class GroupClassService {
    * Seat a paying student.
    *
    * Callable only once payment for this class is confirmed — it is what the
-   * order flow calls on success, never a student-facing route.
+   * order flow calls on success, never a student-facing route. The one other
+   * caller is checkout while the admin's "free classes for testing" switch is
+   * on, which is the admin deciding no payment is needed.
    */
   async join(
     classId: string,
@@ -300,6 +307,7 @@ export class GroupClassService {
       maxStudents: cls.maxStudents,
       seatsLeft: GroupClassService.freeSeats(cls as any),
       open: cls.status === ClassStatus.SCHEDULED,
+      freeForTesting: await this.settings.freeClassesForTesting(),
     };
   }
 }

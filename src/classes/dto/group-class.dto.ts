@@ -1,9 +1,10 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsDateString,
   IsInt,
   IsNotEmpty,
   IsNumber,
+  IsOptional,
   IsString,
   Min,
 } from 'class-validator';
@@ -41,8 +42,11 @@ export class CreateGroupClassDto {
 }
 
 export class PurchaseSeatDto {
-  @ApiProperty({ description: 'Payment provider id, e.g. "stripe" or "pse"' })
-  @IsNotEmpty()
+  @ApiPropertyOptional({
+    description:
+      'Payment provider id, e.g. "stripe" or "pse". Required unless the admin has made classes free for testing.',
+  })
+  @IsOptional()
   @IsString()
-  paymentMethod: string;
+  paymentMethod?: string;
 }

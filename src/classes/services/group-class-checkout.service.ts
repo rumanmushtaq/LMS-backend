@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { toMinorUnits } from '../../payments/money';
 import { RevenueArea } from '../../payments/schemas/platform-settings.schema';
 import { PlatformSettingsService } from '../../payments/services/platform-settings.service';
@@ -7,6 +7,15 @@ import {
   StartPaymentResult,
 } from '../../payments/services/payments.service';
 import { GroupClassService } from './group-class.service';
+
+/**
+ * What checkout returns while the admin has made classes free for testing:
+ * the student is already in the class, and there is nothing to pay.
+ */
+export interface FreeSeatResult {
+  free: true;
+  classId: string;
+}
 
 /**
  * Turns a seat into a payment — the mirror of GroupClassFulfilment, which
@@ -20,6 +29,8 @@ import { GroupClassService } from './group-class.service';
  */
 @Injectable()
 export class GroupClassCheckoutService {
+  private readonly logger = new Logger(GroupClassCheckoutService.name);
+
   constructor(
     private readonly groupClasses: GroupClassService,
     private readonly payments: PaymentsService,
@@ -29,14 +40,28 @@ export class GroupClassCheckoutService {
   async startSeatPurchase(
     classId: string,
     studentId: string,
-    providerId: string,
+    providerId: string | undefined,
     buyerEmail?: string,
     idempotencyKey?: string,
-  ): Promise<StartPaymentResult> {
+  ): Promise<StartPaymentResult | FreeSeatResult> {
     const cls = await this.groupClasses.loadJoinable(classId, studentId);
 
     if (!(await this.groupClasses.seatsLeft(classId))) {
       throw new BadRequestException('This class is full');
+    }
+
+    // Admin testing switch: skip the payment and seat the student now. `join`
+    // still enforces every rule (open, not full, not left, not enrolled).
+    if (await this.settings.freeClassesForTesting()) {
+      await this.groupClasses.join(classId, studentId);
+      this.logger.warn(
+        `Free classes for testing is ON: student ${studentId} joined class ${classId} without paying`,
+      );
+      return { free: true, classId };
+    }
+
+    if (!providerId) {
+      throw new BadRequestException('Choose a payment method');
     }
 
     const currency = await this.settings.currency();

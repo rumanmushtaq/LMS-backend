@@ -12,7 +12,9 @@ const CLASS_ID = '6a987be9584429420c0b223c';
 const STUDENT = '6a987be9584429420c0b2299';
 const TUTOR = '6a987be9584429420c0b2288';
 
-function makeService(overrides: { cls?: any; seatsLeft?: number } = {}) {
+function makeService(
+  overrides: { cls?: any; seatsLeft?: number; free?: boolean } = {},
+) {
   const cls = overrides.cls ?? {
     _id: CLASS_ID,
     tutorId: { toString: () => TUTOR },
@@ -26,6 +28,7 @@ function makeService(overrides: { cls?: any; seatsLeft?: number } = {}) {
   const groupClasses: any = {
     loadJoinable: jest.fn().mockResolvedValue(cls),
     seatsLeft: jest.fn().mockResolvedValue(overrides.seatsLeft ?? 5),
+    join: jest.fn().mockResolvedValue(cls),
   };
   const payments: any = {
     startPayment: jest.fn().mockResolvedValue({
@@ -36,13 +39,16 @@ function makeService(overrides: { cls?: any; seatsLeft?: number } = {}) {
       instruction: { kind: 'redirect', url: 'https://pay' },
     }),
   };
-  const settings: any = { currency: jest.fn().mockResolvedValue('USD') };
+  const settings: any = {
+    currency: jest.fn().mockResolvedValue('USD'),
+    freeClassesForTesting: jest.fn().mockResolvedValue(overrides.free ?? false),
+  };
   const service = new GroupClassCheckoutService(
     groupClasses,
     payments,
     settings,
   );
-  return { service, groupClasses, payments };
+  return { service, groupClasses, payments, settings };
 }
 
 describe('buying a seat', () => {
@@ -111,5 +117,88 @@ describe('buying a seat', () => {
       service.startSeatPurchase(CLASS_ID, STUDENT, 'stripe'),
     ).rejects.toThrow(BadRequestException);
     expect(payments.startPayment).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The admin's "free classes for testing" switch. Off, nothing changes and the
+ * student pays. On, the student is seated straight away with no payment.
+ */
+describe('free classes for testing (admin switch)', () => {
+  it('switch OFF: the student pays and is not seated by checkout', async () => {
+    const { service, payments, groupClasses } = makeService({ free: false });
+
+    const result: any = await service.startSeatPurchase(
+      CLASS_ID,
+      STUDENT,
+      'stripe',
+    );
+
+    expect(payments.startPayment).toHaveBeenCalledTimes(1);
+    expect(groupClasses.join).not.toHaveBeenCalled();
+    expect(result.free).toBeUndefined();
+  });
+
+  it('switch OFF: a payment method is required', async () => {
+    const { service, payments, groupClasses } = makeService({ free: false });
+
+    await expect(
+      service.startSeatPurchase(CLASS_ID, STUDENT, undefined),
+    ).rejects.toThrow(/payment method/i);
+    expect(payments.startPayment).not.toHaveBeenCalled();
+    expect(groupClasses.join).not.toHaveBeenCalled();
+  });
+
+  it('switch ON: seats the student and takes no payment', async () => {
+    const { service, payments, groupClasses } = makeService({ free: true });
+
+    const result = await service.startSeatPurchase(CLASS_ID, STUDENT, 'stripe');
+
+    expect(result).toEqual({ free: true, classId: CLASS_ID });
+    expect(groupClasses.join).toHaveBeenCalledWith(CLASS_ID, STUDENT);
+    expect(payments.startPayment).not.toHaveBeenCalled();
+  });
+
+  it('switch ON: no payment method is needed', async () => {
+    const { service, payments, groupClasses } = makeService({ free: true });
+
+    await expect(
+      service.startSeatPurchase(CLASS_ID, STUDENT, undefined),
+    ).resolves.toEqual({ free: true, classId: CLASS_ID });
+    expect(groupClasses.join).toHaveBeenCalledTimes(1);
+    expect(payments.startPayment).not.toHaveBeenCalled();
+  });
+
+  it('switch ON: a class with no price can be joined too', async () => {
+    const { service, groupClasses } = makeService({
+      free: true,
+      cls: { _id: CLASS_ID, title: 'Free one', price: 0 },
+    });
+
+    await expect(
+      service.startSeatPurchase(CLASS_ID, STUDENT, undefined),
+    ).resolves.toEqual({ free: true, classId: CLASS_ID });
+    expect(groupClasses.join).toHaveBeenCalledTimes(1);
+  });
+
+  it('switch ON: a full class is still refused', async () => {
+    const { service, groupClasses } = makeService({ free: true, seatsLeft: 0 });
+
+    await expect(
+      service.startSeatPurchase(CLASS_ID, STUDENT, undefined),
+    ).rejects.toThrow(/full/i);
+    expect(groupClasses.join).not.toHaveBeenCalled();
+  });
+
+  it('switch ON: the joining rules still apply (left, already enrolled, closed)', async () => {
+    const { service, groupClasses } = makeService({ free: true });
+    groupClasses.loadJoinable.mockRejectedValue(
+      new BadRequestException('You left this class and cannot join it again'),
+    );
+
+    await expect(
+      service.startSeatPurchase(CLASS_ID, STUDENT, undefined),
+    ).rejects.toThrow(/left this class/i);
+    expect(groupClasses.join).not.toHaveBeenCalled();
   });
 });

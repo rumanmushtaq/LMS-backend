@@ -62,6 +62,15 @@ export class PlatformSettings {
   @Prop({ type: [String], default: ['stripe', 'pse'] })
   enabledProviders: string[];
 
+  @ApiProperty({
+    description:
+      'TESTING ONLY. When on, students join group classes without paying. Leave off in real use.',
+  })
+  // Off by default and never switched on by code: only an admin flips it, so
+  // a fresh install or a lost setting always means "students pay".
+  @Prop({ type: Boolean, default: false })
+  freeClassesForTesting: boolean;
+
   @ApiProperty({ description: 'Admin who last changed these settings' })
   @Prop({ type: Types.ObjectId, ref: 'User', default: null })
   updatedBy: Types.ObjectId | null;

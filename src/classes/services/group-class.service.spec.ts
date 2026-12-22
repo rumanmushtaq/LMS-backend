@@ -52,6 +52,7 @@ beforeEach(async () => {
   await userModel.deleteMany({});
   service = new GroupClassService(model, userModel as any, {
     currency: jest.fn().mockResolvedValue('USD'),
+    freeClassesForTesting: jest.fn().mockResolvedValue(false),
   } as any);
 });
 
@@ -429,5 +430,33 @@ describe('the price on an invite', () => {
     const preview = await service.findByInviteToken(created.inviteToken!);
 
     expect(preview.currency).toBe('USD');
+  });
+
+  it('tells the page whether the admin has made classes free for testing', async () => {
+    const created = await service.createGroupClass(TUTOR, {
+      title: 'Priced class',
+      description: 'x',
+      startTime: new Date(Date.now() + 86_400_000),
+      endTime: new Date(Date.now() + 90_000_000),
+      maxStudents: 4,
+      price: 900,
+    });
+
+    expect(
+      (await service.findByInviteToken(created.inviteToken!)).freeForTesting,
+    ).toBe(false);
+
+    const free = new GroupClassService(
+      model,
+      {} as any,
+      {
+        currency: jest.fn().mockResolvedValue('USD'),
+        freeClassesForTesting: jest.fn().mockResolvedValue(true),
+      } as any,
+    );
+    const preview = await free.findByInviteToken(created.inviteToken!);
+    expect(preview.freeForTesting).toBe(true);
+    // The real price is still shown, so the page can say what it normally costs.
+    expect(preview.price).toBe(900);
   });
 });

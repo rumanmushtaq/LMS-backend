@@ -14,6 +14,7 @@ export interface UpdateSettingsInput {
   commissions?: { area: RevenueArea; percent: number }[];
   currency?: string;
   enabledProviders?: string[];
+  freeClassesForTesting?: boolean;
 }
 
 /**
@@ -54,6 +55,16 @@ export class PlatformSettingsService {
     return (await this.get()).currency;
   }
 
+  /**
+   * Whether the admin has made group classes free for testing.
+   *
+   * Strictly `=== true`: a document saved before this setting existed has no
+   * value for it, and that must read as "students pay".
+   */
+  async freeClassesForTesting(): Promise<boolean> {
+    return (await this.get()).freeClassesForTesting === true;
+  }
+
   async update(
     input: UpdateSettingsInput,
     adminId: string,
@@ -68,6 +79,9 @@ export class PlatformSettingsService {
     }
     if (input.enabledProviders !== undefined) {
       settings.enabledProviders = input.enabledProviders;
+    }
+    if (input.freeClassesForTesting !== undefined) {
+      settings.freeClassesForTesting = input.freeClassesForTesting;
     }
     if (input.commissions !== undefined) {
       // Replace wholesale: the admin screen submits the full table, and
